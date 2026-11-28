@@ -1,1 +1,87 @@
 
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Korxona QR Davomat</title>
+  <script src="https://unpkg.com/html5-qrcode"></script>
+  <style>
+    body { font-family: Arial, sans-serif; background:#f3f5f7; padding:20px; }
+    .box { max-width:500px; margin:auto; background:white; padding:22px; border-radius:14px; }
+    h2 { text-align:center; }
+    input, button { width:100%; box-sizing:border-box; padding:13px; margin:9px 0; font-size:16px; }
+    button { background:#1769aa; color:white; border:0; border-radius:8px; cursor:pointer; }
+    #reader { width:100%; margin-top:15px; }
+    #result { padding:12px; margin-top:12px; background:#eef2f5; border-radius:8px; }
+  </style>
+</head>
+<body>
+<div class="box">
+  <h2>QR Davomat</h2>
+  <label>Google Apps Script Web App URL</label>
+  <input id="api" placeholder="https://script.google.com/macros/s/.../exec">
+  <label>Scanner PIN</label>
+  <input id="pin" type="password" placeholder="PIN kod">
+  <button onclick="startScanner()">Kamerani ishga tushirish</button>
+  <div id="reader"></div>
+  <div id="result">Kamera ishga tushishini kutmoqda.</div>
+</div>
+
+<script>
+let scanner;
+let busy = false;
+
+function show(message) {
+  document.getElementById("result").textContent = message;
+}
+
+function startScanner() {
+  const api = document.getElementById("api").value.trim();
+  const pin = document.getElementById("pin").value.trim();
+
+  if (!api || !pin) {
+    show("API URL va PIN kodni kiriting.");
+    return;
+  }
+
+  if (scanner) {
+    scanner.clear().catch(() => {});
+  }
+
+  scanner = new Html5Qrcode("reader");
+
+  scanner.start(
+    { facingMode: "environment" },
+    { fps: 10, qrbox: { width: 250, height: 250 } },
+    async qrText => {
+      if (busy) return;
+      busy = true;
+      show("QR o‘qildi. Davomat yozilmoqda...");
+
+      const callback = "qrCallback";
+      const url = api + "?action=scan&qr=" +
+        encodeURIComponent(qrText) + "&pin=" +
+        encodeURIComponent(pin) + "&callback=" + callback;
+
+      window[callback] = data => {
+        show(data.message || JSON.stringify(data));
+        delete window[callback];
+        setTimeout(() => { busy = false; }, 2500);
+      };
+
+      const script = document.createElement("script");
+      script.src = url;
+      script.onerror = () => {
+        show("Server bilan bog‘lanishda xato. API URL ni tekshiring.");
+        busy = false;
+        script.remove();
+      };
+      document.body.appendChild(script);
+    }
+  ).catch(err => show("Kamera xatosi: " + err));
+}
+</script>
+</body>
+</html>
+
